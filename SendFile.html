@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Future Doc - Send & Sign</title>
+    
+    <style>
+        :root {
+            --bg-dark: #0f172a;
+            --card-bg: #1e293b;
+            --accent-blue: #38bdf8;
+            --accent-green: #22c55e;
+            --accent-green-dim: #166534; /* צבע ירוק מאופרר/כהה */
+            --accent-red: #ef4444;
+            --glass: rgba(255, 255, 255, 0.05);
+            --text-gray: #94a3b8;
+        }
+
+        body, html {
+            margin: 0; padding: 0;
+            background-color: var(--bg-dark);
+            color: white;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            height: 100dvh; width: 100%;
+            overflow: hidden;
+        }
+
+        header {
+            background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(12px);
+            padding: 8px 20px; display: flex; justify-content: space-between; align-items: center;
+            z-index: 1000; border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            height: 60px; box-sizing: border-box;
+        }
+
+        .header-logo { height: 30px; object-fit: contain; }
+
+        .container {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            height: calc(100dvh - 60px); padding: 20px; box-sizing: border-box;
+            gap: 15px;
+        }
+
+        .action-card {
+            background: var(--card-bg); width: 100%; max-width: 350px;
+            padding: 25px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.1);
+            text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        .btn-action {
+            width: 100%; padding: 16px; margin: 10px 0; border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.1); background: var(--glass);
+            color: white; font-size: 1rem; font-weight: 600; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; gap: 12px;
+            transition: all 0.3s;
+            box-sizing: border-box;
+        }
+
+        .btn-action:active:not(:disabled) { transform: scale(0.98); background: rgba(255,255,255,0.1); }
+        .btn-sign { border-color: var(--accent-blue); color: var(--accent-blue); }
+        .btn-primary { background: var(--accent-blue); color: var(--bg-dark); border: none; }
+
+        /* מצב חתום (ירוק מאופרר) */
+        .btn-signed {
+            background: var(--accent-green-dim) !important;
+            color: #a7f3d0 !important;
+            border-color: var(--accent-green-dim) !important;
+            cursor: default;
+            opacity: 0.8;
+        }
+
+        .modal {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.95); z-index: 2000;
+            align-items: center; justify-content: center; padding: 20px; box-sizing: border-box;
+        }
+
+        .modal-content {
+            background: var(--card-bg); width: 100%; max-width: 320px;
+            padding: 30px; border-radius: 25px; border: 1px solid var(--accent-blue);
+            text-align: center; display: flex; flex-direction: column; align-items: center;
+            box-sizing: border-box;
+        }
+
+        input {
+            width: 100%; max-width: 260px; padding: 14px; margin: 15px 0 5px 0; border-radius: 10px;
+            border: 1px solid #334155; background: white; color: black;
+            text-align: center; font-size: 1.1rem; outline: none;
+            box-sizing: border-box; display: block;
+        }
+
+        .error-text {
+            color: var(--accent-red); font-size: 0.8rem; height: 18px; margin-bottom: 10px;
+        }
+
+        .loader {
+            width: 50px; height: 50px; border: 5px solid #FFF; border-bottom-color: var(--accent-blue);
+            border-radius: 50%; display: inline-block; box-sizing: border-box;
+            animation: rotation 1s linear infinite; margin-bottom: 20px;
+        }
+
+        @keyframes rotation { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        .status-msg { margin-top: 10px; font-weight: 600; font-size: 1.1rem; }
+
+        .svg-icon { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+</head>
+<body>
+
+<header>
+    <img src="logo.png" alt="Logo" class="header-logo" onerror="this.style.display='none'">
+    <div style="font-size: 0.8rem; opacity: 0.6;">סיום וביצוע פעולות</div>
+</header>
+
+<div class="container">
+    <div class="action-card">
+        <h2 style="margin-top: 0; color: var(--accent-blue);">פעולות לסיום</h2>
+        <p style="opacity: 0.7; font-size: 0.95rem; margin-bottom: 20px;">המסמך מוכן לשלב הבא:</p>
+
+        <button id="sign-btn" class="btn-action btn-sign" onclick="openModal('sign-modal')">
+            <svg id="sign-icon" class="svg-icon" viewBox="0 0 24 24"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+            <span id="sign-text">חתימה עם תעודה אישית</span>
+        </button>
+
+        <button class="btn-action" onclick="openModal('share-modal')">
+            <svg class="svg-icon" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+            שיתוף המסמך
+        </button>
+
+        <button class="btn-action" onclick="handleDownload()">
+            <svg class="svg-icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            הורדת המסמך למכשיר
+        </button>
+    </div>
+
+    <button class="btn-action btn-primary" onclick="window.location.href='index.html'" style="max-width: 350px; margin-top: 15px;">
+        סיום וחזרה לדף ראשי
+    </button>
+</div>
+
+<div id="sign-modal" class="modal">
+    <div class="modal-content">
+        <h3>אימות חתימה</h3>
+        <p style="font-size: 0.9rem; opacity: 0.8;">הזן קוד PIN בן 6 ספרות</p>
+        <input type="password" id="pin-input" maxlength="6" inputmode="numeric" placeholder="******">
+        <div id="pin-error" class="error-text"></div>
+        <button class="btn-action btn-primary" onclick="validateAndProcessSign()">ביצוע חתימה</button>
+        <button class="btn-action" style="background:none; border:none;" onclick="closeModal('sign-modal')">ביטול</button>
+    </div>
+</div>
+
+<div id="share-modal" class="modal">
+    <div class="modal-content">
+        <h3>שיתוף מסמך</h3>
+        <p style="font-size: 0.9rem; opacity: 0.8;">הזן כתובת אימייל למשלוח</p>
+        <input type="email" id="email-input" placeholder="example@mail.com" required>
+        <div id="email-error" class="error-text"></div>
+        <button class="btn-action btn-primary" onclick="validateAndProcessShare()">שליחה ושיתוף</button>
+        <button class="btn-action" style="background:none; border:none;" onclick="closeModal('share-modal')">ביטול</button>
+    </div>
+</div>
+
+<div id="status-modal" class="modal">
+    <div class="modal-content" style="border-color: var(--accent-green);">
+        <div id="loader-icon" class="loader"></div>
+        <div id="success-icon" style="display:none; font-size: 3.5rem; color: var(--accent-green); margin-bottom: 15px;">✓</div>
+        <div id="status-text" class="status-msg">מעבד...</div>
+    </div>
+</div>
+
+<script>
+    function openModal(id) {
+        document.getElementById(id).style.display = 'flex';
+    }
+
+    function closeModal(id) {
+        document.getElementById(id).style.display = 'none';
+    }
+
+    function validateAndProcessSign() {
+        const pin = document.getElementById('pin-input').value;
+        const error = document.getElementById('pin-error');
+        if(pin.length < 6) {
+            error.innerText = "יש להזין 6 ספרות";
+            return;
+        }
+        processAction('signing');
+    }
+
+    function validateAndProcessShare() {
+        const email = document.getElementById('email-input').value;
+        const error = document.getElementById('email-error');
+        const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        
+        if(!emailPattern.test(email)) {
+            error.innerText = "כתובת אימייל לא תקינה";
+            return;
+        }
+        processAction('sharing');
+    }
+
+    function handleDownload() {
+        alert("הורדת המסמך החלה למכשירך...");
+    }
+
+    function processAction(type) {
+        closeModal(type === 'signing' ? 'sign-modal' : 'share-modal');
+        
+        const statusModal = document.getElementById('status-modal');
+        const statusText = document.getElementById('status-text');
+        const loader = document.getElementById('loader-icon');
+        const success = document.getElementById('success-icon');
+        
+        statusModal.style.display = 'flex';
+        loader.style.display = 'inline-block';
+        success.style.display = 'none';
+        
+        statusText.innerText = type === 'signing' ? 'מבצע חתימה דיגיטלית...' : 'שולח מסמך למייל...';
+
+        setTimeout(() => {
+            loader.style.display = 'none';
+            success.style.display = 'block';
+            statusText.innerText = type === 'signing' ? 'המסמך נחתם בהצלחה!' : 'המסמך נשלח בהצלחה!';
+            
+            setTimeout(() => {
+                statusModal.style.display = 'none';
+                
+                // עדכון הכפתור במקרה של חתימה
+                if (type === 'signing') {
+                    const signBtn = document.getElementById('sign-btn');
+                    const signText = document.getElementById('sign-text');
+                    const signIcon = document.getElementById('sign-icon');
+                    
+                    signBtn.classList.add('btn-signed');
+                    signBtn.disabled = true;
+                    signBtn.onclick = null; // ביטול האירוע
+                    signText.innerText = "המסמך חתום דיגיטלית";
+                    // החלפת האייקון לוי (V)
+                    signIcon.innerHTML = '<polyline points="20 6 9 17 4 12"></polyline>';
+                }
+            }, 2000);
+            
+        }, 2000);
+    }
+</script>
+
+</body>
+</html>

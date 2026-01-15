@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Future Doc - Signature Fix</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    
+    <style>
+        :root {
+            --bg-dark: #0f172a;
+            --accent-blue: #38bdf8;
+            --accent-green: #22c55e;
+            --accent-red: #ef4444;
+            --glass: rgba(255, 255, 255, 0.05);
+        }
+
+        body, html {
+            margin: 0; padding: 0; background: var(--bg-dark); color: white;
+            font-family: system-ui, -apple-system, sans-serif;
+            height: 100dvh; overflow: hidden; display: flex; flex-direction: column;
+            user-select: none; -webkit-user-select: none;
+        }
+
+        header {
+            background: rgba(15, 23, 42, 0.9); padding: 10px 15px;
+            display: flex; justify-content: space-between; align-items: center;
+            border-bottom: 1px solid rgba(255,255,255,0.1); z-index: 1000;
+        }
+
+        .contacts-bar {
+            background: #1e293b; padding: 10px; display: flex; gap: 10px;
+            overflow-x: auto; border-bottom: 1px solid rgba(255,255,255,0.05); z-index: 900;
+        }
+        .contact-pill {
+            padding: 6px 12px; border-radius: 20px; font-size: 0.8rem; cursor: pointer;
+            border: 2px solid transparent; white-space: nowrap; transition: 0.2s;
+        }
+        .contact-pill.active { border-color: white; transform: scale(1.05); }
+
+        #viewport {
+            flex: 1; position: relative; overflow: hidden; background: #334155;
+            display: flex; justify-content: center; align-items: center; touch-action: none;
+        }
+        #doc-zoom-container { position: absolute; transform-origin: center; will-change: transform; pointer-events: none; }
+        #doc-wrapper { position: relative; background: white; box-shadow: 0 10px 30px rgba(0,0,0,0.5); pointer-events: auto; }
+        #doc-image { display: block; max-width: 100%; pointer-events: none; }
+
+        .field-element {
+            position: absolute; border: 2px solid var(--accent-blue);
+            background: rgba(255, 255, 255, 0.95); border-radius: 4px;
+            display: flex; align-items: center; justify-content: center;
+            z-index: 50; touch-action: none; box-sizing: border-box;
+        }
+        .field-label {
+            position: absolute; top: -16px; right: -2px; font-size: 9px; font-weight: bold;
+            color: white; padding: 1px 6px; border-radius: 4px 4px 0 0; pointer-events: none;
+        }
+        .field-content { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; pointer-events: none; }
+        .field-content img { width: 90%; height: 90%; object-fit: contain; }
+        .field-content textarea, .field-content input {
+            width: 100%; height: 100%; border: none; background: transparent;
+            text-align: center; outline: none; font-weight: bold; color: #1e293b;
+            resize: none; overflow: hidden; padding: 1px; box-sizing: border-box;
+            pointer-events: auto;
+        }
+
+        .drag-overlay { position: absolute; inset: 0; z-index: 10; background: transparent; }
+        .delete-btn { position: absolute; top: -12px; left: -12px; width: 22px; height: 22px; background: var(--accent-red); color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; border: 2px solid white; z-index: 100; }
+        .resize-handle { position: absolute; bottom: -12px; right: -12px; width: 22px; height: 22px; background: var(--accent-blue); border-radius: 50%; border: 2px solid white; z-index: 100; touch-action: none; }
+
+        footer { background: #0f172a; padding: 15px; display: flex; gap: 8px; border-top: 1px solid rgba(255,255,255,0.1); overflow-x: auto; z-index: 1000; }
+        .btn { background: var(--glass); border: 1px solid rgba(255,255,255,0.2); color: white; padding: 10px 14px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+        .btn.active { background: var(--accent-blue); color: #000; font-weight: bold; }
+
+        /* Step 2 Sorting */
+        #step-sorting { display: none; position: fixed; inset: 0; background: var(--bg-dark); z-index: 2000; flex-direction: column; padding: 20px; }
+        .sortable-list { margin-top: 20px; flex: 1; overflow-y: auto; }
+        .sortable-item { background: #1e293b; margin-bottom: 10px; padding: 15px; border-radius: 12px; display: flex; align-items: center; gap: 15px; border: 1px solid rgba(255,255,255,0.05); touch-action: none; }
+        .sort-index { width: 24px; height: 24px; background: var(--accent-blue); color: black; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; }
+
+        .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 5000; flex-direction: column; justify-content: center; align-items: center; }
+        .modal-content { background: #1e293b; padding: 20px; border-radius: 20px; width: 90%; max-width: 420px; max-height: 85vh; overflow-y: auto; }
+        .contact-input { width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: white; box-sizing: border-box; margin-top: 10px; }
+        
+        .sig-library { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 15px; }
+        .sig-item { position: relative; background: white; border-radius: 8px; height: 60px; padding: 5px; cursor: pointer; }
+        .sig-item img { width: 100%; height: 100%; object-fit: contain; }
+        .del-sig-small { position: absolute; top: -5px; left: -5px; width: 18px; height: 18px; background: var(--accent-red); color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10px; }
+
+        .sending-overlay { display: none; position: fixed; inset: 0; background: var(--bg-dark); z-index: 6000; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+        .loader { border: 4px solid rgba(255,255,255,0.1); border-top: 4px solid var(--accent-blue); border-radius: 50%; width: 50px; height: 50px; animation: spin 1s linear infinite; margin-bottom: 20px; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+<div id="step-editor" style="display:contents;">
+    <header>
+        <div style="font-weight:bold; color:var(--accent-blue);">FUTURE_DOC</div>
+        <div style="display:flex; gap:8px;">
+            <button class="btn" onclick="document.getElementById('file-upload').click()">העלאה</button>
+            <button class="btn" style="background:var(--accent-green); color:black; font-weight:bold;" onclick="goToStep2()">המשך</button>
+        </div>
+        <input type="file" id="file-upload" accept="image/*,application/pdf" style="display:none;">
+    </header>
+
+    <div class="contacts-bar" id="contacts-bar">
+        <button class="btn" onclick="openContactModal()">+ נמען</button>
+    </div>
+
+    <div id="viewport">
+        <div id="doc-zoom-container">
+            <div id="doc-wrapper">
+                <img id="doc-image" style="display:none;">
+            </div>
+        </div>
+    </div>
+
+    <footer>
+        <button class="btn mode-btn" onclick="setMode('text', this)">🔤 טקסט</button>
+        <button class="btn mode-btn" onclick="setMode('date', this)">📅 תאריך</button>
+        <button class="btn mode-btn" onclick="setMode('number', this)">🔢 מספר</button>
+        <button class="btn mode-btn" onclick="setMode('signature', this)">✒️ חתימה</button>
+        <button class="btn mode-btn" onclick="setMode('checkbox', this)">☑️ צ'ק</button>
+    </footer>
+</div>
+
+<div id="step-sorting">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h2 style="margin:0;">סדר חתימה</h2>
+        <button class="btn" onclick="document.getElementById('step-sorting').style.display='none'">חזור</button>
+    </div>
+    <div class="sortable-list" id="sortable-list"></div>
+    <div style="background:var(--glass); padding:15px; border-radius:12px; margin-bottom:20px;">
+        <label style="display:flex; align-items:center; gap:10px; cursor:pointer;">
+            <input type="checkbox" id="send-simultaneous" onchange="renderSortableList()">
+            <span>שליחה לכולם בו-זמנית</span>
+        </label>
+    </div>
+    <button class="btn" style="background:var(--accent-green); color:black; font-weight:bold; width:100%; padding:18px;" onclick="sendDocument()">שלח מסמך</button>
+</div>
+
+<div class="sending-overlay" id="sending-overlay">
+    <div id="loader-icon" class="loader"></div>
+    <h2 id="status-text">שולח...</h2>
+    <div id="success-icon" style="display:none; color:var(--accent-green); font-size:4rem;">✓</div>
+</div>
+
+<div id="contact-modal" class="modal">
+    <div class="modal-content">
+        <h3>הוספת נמען</h3>
+        <button class="btn" style="width:100%; background:var(--accent-blue); color:black;" onclick="importFromPhone()">👤 ייבוא מהטלפון</button>
+        <input type="text" id="c-name" class="contact-input" placeholder="שם מלא">
+        <input type="text" id="c-info" class="contact-input" placeholder="אימייל / טלפון">
+        <button class="btn" style="background:var(--accent-green); width:100%; margin-top:10px;" onclick="saveManualContact()">הוסף</button>
+        <div id="saved-contacts-list" style="margin-top:15px; border-top:1px solid #334155;"></div>
+        <button class="btn" style="margin-top:15px; width:100%" onclick="closeModal('contact-modal')">ביטול</button>
+    </div>
+</div>
+
+<div id="sig-modal" class="modal">
+    <div class="modal-content">
+        <h3>חתימה</h3>
+        <canvas id="sig-canvas" width="300" height="150" style="background:white; border-radius:8px; touch-action:none;"></canvas>
+        <div style="margin-top:10px; display:flex; gap:8px; justify-content:center">
+            <button class="btn" onclick="clearSig()">נקה</button>
+            <button class="btn" style="background:var(--accent-green)" onclick="useCurrentSig(true)">שמור לספרייה</button>
+            <button class="btn" style="background:var(--accent-blue); color:black" onclick="useCurrentSig(false)">אשר</button>
+        </div>
+        <div class="sig-library" id="sig-library"></div>
+        <button class="btn" style="margin-top:15px; width:100%" onclick="closeModal('sig-modal')">סגור</button>
+    </div>
+</div>
+
+<script>
+    let currentMode = null, activeContactId = 1, scale = 0.8, posX = 0, posY = 0, lastX, lastY, isPanning = false, initDist = 0;
+    let contacts = [{ id: 1, name: "אני", color: "#38bdf8" }];
+    let appStoredContacts = JSON.parse(localStorage.getItem('appStoredContacts') || '[]');
+    let savedLibrarySigs = JSON.parse(localStorage.getItem('savedSigs') || '[]');
+    let activeSigField = null, isBlockingInteractions = false;
+
+    const viewport = document.getElementById('viewport'), zoomContainer = document.getElementById('doc-zoom-container'), wrapper = document.getElementById('doc-wrapper'), docImg = document.getElementById('doc-image');
+
+    // --- File Handling ---
+    document.getElementById('file-upload').onchange = e => {
+        const file = e.target.files[0]; if(!file) return;
+        const reader = new FileReader();
+        reader.onload = async function() {
+            if (file.type === 'application/pdf') {
+                const pdf = await pdfjsLib.getDocument(new Uint8Array(this.result)).promise;
+                const page = await pdf.getPage(1);
+                const vp = page.getViewport({scale: 2.0});
+                const canvas = document.createElement('canvas');
+                canvas.height = vp.height; canvas.width = vp.width;
+                await page.render({canvasContext: canvas.getContext('2d'), viewport: vp}).promise;
+                docImg.src = canvas.toDataURL();
+            } else { docImg.src = reader.result; }
+            docImg.style.display = 'block'; resetView();
+        };
+        file.type === 'application/pdf' ? reader.readAsArrayBuffer(file) : reader.readAsDataURL(file);
+    };
+
+    function resetView() { scale = 0.8; posX = 0; posY = 0; updateTransform(); }
+    function updateTransform() { zoomContainer.style.transform = `translate(${posX}px, ${posY}px) scale(${scale})`; }
+
+    // --- Mode & Creation ---
+    function setMode(mode, btn) {
+        document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+        currentMode = (currentMode === mode) ? null : mode;
+        if (currentMode) btn.classList.add('active');
+    }
+
+    wrapper.onclick = e => {
+        if (!currentMode || (e.target !== wrapper && e.target !== docImg)) return;
+        const rect = wrapper.getBoundingClientRect();
+        createField((e.clientX - rect.left) / scale, (e.clientY - rect.top) / scale, currentMode);
+        currentMode = null;
+        document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    };
+
+    function createField(x, y, type) {
+        const contact = contacts.find(c => c.id === activeContactId);
+        const field = document.createElement('div');
+        field.className = 'field-element';
+        field.dataset.type = type;
+        field.dataset.owner = contact.id;
+        field.style.left = (x - 60) + 'px'; field.style.top = (y - 20) + 'px';
+        field.style.width = type === 'checkbox' ? '30px' : '140px';
+        field.style.height = type === 'checkbox' ? '30px' : '40px';
+        field.style.borderColor = contact.color;
+        
+        field.innerHTML = `
+            <div class="field-label" style="background:${contact.color}">${contact.name}</div>
+            <div class="drag-overlay"></div>
+            <div class="field-content"></div>
+            <div class="delete-btn" onclick="this.parentElement.remove()">×</div>
+            <div class="resize-handle"></div>
+        `;
+        wrapper.appendChild(field);
+        setupFieldInteractions(field);
+        updateFieldContent(field);
+    }
+
+    function updateFieldContent(el, data = null) {
+        const type = el.dataset.type;
+        const container = el.querySelector('.field-content');
+        if (type === 'signature') {
+            container.innerHTML = data ? `<img src="${data}">` : '<span style="font-size:8px; color:#aaa;">חתום</span>';
+        } else if (type === 'checkbox') {
+            container.innerHTML = '<input type="checkbox" style="width:70%; height:70%; pointer-events:auto;">';
+        } else {
+            const input = type === 'text' ? document.createElement('textarea') : document.createElement('input');
+            if (type !== 'text') input.type = type;
+            input.placeholder = "...";
+            input.onfocus = () => el.querySelector('.drag-overlay').style.pointerEvents = 'none';
+            input.onblur = () => el.querySelector('.drag-overlay').style.pointerEvents = 'auto';
+            container.innerHTML = '';
+            container.appendChild(input);
+        }
+        autoScale(el);
+    }
+
+    function autoScale(el) {
+        const input = el.querySelector('textarea, input:not([type="checkbox"])');
+        if (input) input.style.fontSize = Math.max(4, el.offsetHeight * 0.45) + 'px';
+    }
+
+    function setupFieldInteractions(el) {
+        let isDragging = false, isResizing = false, sx, sy, sw, sh, sl, st;
+
+        el.addEventListener('touchstart', e => {
+            if (isBlockingInteractions) return;
+            const t = e.touches[0];
+            const contact = contacts.find(c => c.id === activeContactId);
+            
+            // Assign to active
+            el.dataset.owner = contact.id;
+            el.style.borderColor = contact.color;
+            const label = el.querySelector('.field-label');
+            label.style.backgroundColor = contact.color; label.innerText = contact.name;
+
+            if (e.target.classList.contains('resize-handle')) {
+                isResizing = true; sx = t.clientX; sy = t.clientY; sw = el.offsetWidth; sh = el.offsetHeight;
+                e.stopPropagation(); return;
+            }
+            if (e.target.classList.contains('delete-btn')) return;
+
+            isDragging = true; sx = t.clientX; sy = t.clientY; sl = el.offsetLeft; st = el.offsetTop;
+        });
+
+        window.addEventListener('touchmove', e => {
+            if (!isDragging && !isResizing) return;
+            const t = e.touches[0];
+            const dx = (t.clientX - sx) / scale; const dy = (t.clientY - sy) / scale;
+            if (isDragging) { el.style.left = (sl + dx) + 'px'; el.style.top = (st + dy) + 'px'; }
+            else if (isResizing) { el.style.width = Math.max(15, sw + dx) + 'px'; el.style.height = Math.max(15, sh + dy) + 'px'; autoScale(el); }
+        });
+
+        window.addEventListener('touchend', e => {
+            // Check if it was a "Click" (hardly moved)
+            if (isDragging && Math.abs(e.changedTouches[0].clientX - sx) < 5) {
+                if (el.dataset.type === 'signature') {
+                    activeSigField = el;
+                    renderSigLibrary();
+                    document.getElementById('sig-modal').style.display = 'flex';
+                } else {
+                    const input = el.querySelector('textarea, input');
+                    if (input) input.focus();
+                }
+            }
+            isDragging = false; isResizing = false;
+        });
+    }
+
+    // --- Signatures ---
+    const canvas = document.getElementById('sig-canvas'), ctx = canvas.getContext('2d');
+    ctx.lineWidth = 3; ctx.lineCap = "round";
+    canvas.addEventListener('touchstart', e => { ctx.beginPath(); const r = canvas.getBoundingClientRect(); ctx.moveTo(e.touches[0].clientX - r.left, e.touches[0].clientY - r.top); });
+    canvas.addEventListener('touchmove', e => { e.preventDefault(); const r = canvas.getBoundingClientRect(); ctx.lineTo(e.touches[0].clientX - r.left, e.touches[0].clientY - r.top); ctx.stroke(); });
+    
+    function clearSig() { ctx.clearRect(0,0,canvas.width,canvas.height); }
+    function renderSigLibrary() {
+        const lib = document.getElementById('sig-library');
+        lib.innerHTML = savedLibrarySigs.map((data, idx) => `
+            <div class="sig-item">
+                <img src="${data}" onclick="applySig('${data}')">
+                <div class="del-sig-small" onclick="event.stopPropagation(); deleteSavedSig(${idx})">×</div>
+            </div>
+        `).join('');
+    }
+    function deleteSavedSig(idx) { savedLibrarySigs.splice(idx, 1); localStorage.setItem('savedSigs', JSON.stringify(savedLibrarySigs)); renderSigLibrary(); }
+    function applySig(data) { updateFieldContent(activeSigField, data); closeModal('sig-modal'); }
+    function useCurrentSig(save) {
+        const data = canvas.toDataURL();
+        if (save) { savedLibrarySigs.push(data); localStorage.setItem('savedSigs', JSON.stringify(savedLibrarySigs)); renderSigLibrary(); }
+        else applySig(data);
+    }
+
+    // --- Step 2 Workflow ---
+    let assignedContacts = [];
+    function goToStep2() {
+        const fields = document.querySelectorAll('.field-element');
+        if (!fields.length) { alert("הוסף שדות למסמך"); return; }
+        const ids = [...new Set(Array.from(fields).map(f => parseInt(f.dataset.owner)))];
+        assignedContacts = ids.map(id => contacts.find(c => c.id === id)).filter(Boolean);
+        renderSortableList();
+        document.getElementById('step-sorting').style.display = 'flex';
+    }
+
+    function renderSortableList() {
+        const list = document.getElementById('sortable-list'); list.innerHTML = '';
+        const sim = document.getElementById('send-simultaneous').checked;
+        assignedContacts.forEach((c, idx) => {
+            const item = document.createElement('div');
+            item.className = 'sortable-item'; item.dataset.index = idx;
+            item.innerHTML = `
+                <div class="sort-index" style="${sim?'display:none':''}">${idx+1}</div>
+                <div style="flex:1; font-weight:bold;">${c.name}</div>
+                <div style="opacity:0.3;">☰</div>
+            `;
+            item.addEventListener('touchstart', onDragStart);
+            item.addEventListener('touchmove', onDragMove);
+            item.addEventListener('touchend', onDragEnd);
+            list.appendChild(item);
+        });
+    }
+
+    let dragItem = null;
+    function onDragStart() { dragItem = this; this.style.opacity = '0.5'; }
+    function onDragEnd() { this.style.opacity = '1'; dragItem = null; updateSortingOrder(); }
+    function onDragMove(e) {
+        e.preventDefault(); const list = document.getElementById('sortable-list');
+        const after = getDragAfterElement(list, e.touches[0].clientY);
+        if (after == null) list.appendChild(dragItem); else list.insertBefore(dragItem, after);
+    }
+    function getDragAfterElement(container, y) {
+        const els = [...container.querySelectorAll('.sortable-item:not(.dragging)')];
+        return els.reduce((closest, child) => {
+            const box = child.getBoundingClientRect();
+            const offset = y - box.top - box.height/2;
+            if (offset < 0 && offset > closest.offset) return { offset, element: child }; else return closest;
+        }, { offset: Number.NEGATIVE_INFINITY }).element;
+    }
+    function updateSortingOrder() {
+        assignedContacts = [...document.querySelectorAll('.sortable-item')].map(item => assignedContacts[item.dataset.index]);
+        renderSortableList();
+    }
+
+    function sendDocument() {
+        const overlay = document.getElementById('sending-overlay'); overlay.style.display = 'flex';
+        setTimeout(() => {
+            document.getElementById('loader-icon').style.display = 'none';
+            document.getElementById('status-text').innerText = 'נשלח!';
+            document.getElementById('success-icon').style.display = 'block';
+            setTimeout(() => window.location.href = 'Dashboard.html', 1000);
+        }, 2000);
+    }
+
+    // --- Contacts & Helpers ---
+    function openContactModal() { 
+        document.getElementById('contact-modal').style.display = 'flex';
+        document.getElementById('saved-contacts-list').innerHTML = appStoredContacts.map(c => `<div style="padding:10px; border-bottom:1px solid #334155; display:flex; justify-content:space-between;"><span>${c.name}</span><button class="btn" onclick='selectStoredContact(${JSON.stringify(c)})'>בחר</button></div>`).join('');
+    }
+    function saveManualContact() {
+        const name = document.getElementById('c-name').value; if (!name) return;
+        const newC = { id: Date.now(), name, info: document.getElementById('c-info').value };
+        appStoredContacts.push(newC); localStorage.setItem('appStoredContacts', JSON.stringify(appStoredContacts));
+        selectStoredContact(newC);
+    }
+    function selectStoredContact(cData) {
+        const colors = ["#e879f9", "#22c55e", "#fbbf24", "#f87171", "#a78bfa", "#38bdf8"];
+        const contact = { ...cData, color: colors[contacts.length % colors.length] };
+        contacts.push(contact); activeContactId = contact.id;
+        renderContactsBar(); closeModal('contact-modal');
+    }
+    function renderContactsBar() {
+        const bar = document.getElementById('contacts-bar');
+        bar.querySelectorAll('.contact-pill').forEach(p => p.remove());
+        contacts.forEach(c => {
+            const pill = document.createElement('div');
+            pill.className = `contact-pill ${c.id === activeContactId ? 'active' : ''}`;
+            pill.style.backgroundColor = c.color; pill.innerHTML = `👤 ${c.name}`;
+            pill.onclick = () => { activeContactId = c.id; renderContactsBar(); };
+            bar.appendChild(pill);
+        });
+    }
+    function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+    // Navigation
+    viewport.addEventListener('touchstart', e => { if (e.touches.length === 2) initDist = Math.hypot(e.touches[0].pageX - e.touches[1].pageX, e.touches[0].pageY - e.touches[1].pageY); else if (e.target === viewport || e.target === docImg || e.target === wrapper) { isPanning = true; lastX = e.touches[0].pageX; lastY = e.touches[0].pageY; } });
+    viewport.addEventListener('touchmove', e => { if (e.touches.length === 2) { e.preventDefault(); let d = Math.hypot(e.touches[0].pageX - e.touches[1].pageX, e.touches[0].pageY - e.touches[1].pageY); if (initDist > 0) scale *= (d / initDist); initDist = d; } else if (isPanning) { e.preventDefault(); posX += (e.touches[0].pageX - lastX); posY += (e.touches[0].pageY - lastY); lastX = e.touches[0].pageX; lastY = e.touches[0].pageY; } updateTransform(); });
+    window.addEventListener('touchend', () => { isPanning = false; initDist = 0; });
+
+    renderContactsBar();
+</script>
+</body>
+</html>
